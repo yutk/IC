@@ -1,0 +1,184 @@
+
+## Theoretical View: A Geometric Reaction-Diffusion System
+
+While the Laplacian term $\mathcal{C} \coloneqq \Delta H$ suggests a
+connection to heat diffusion (smoothing), the presence of the geometric
+product introduces a more complex dynamic, closely resembling a
+**Geometric Reaction-Diffusion System**.
+
+In mathematical biology, **Turing patterns** arise from the interplay
+between *diffusion* (spreading) and *reaction* (local non-linear
+interaction). **CliffordNet** can be interpreted as a high-dimensional
+generalization of this morphogenetic process:
+
+-   **Anisotropic Diffusion ($H \cdot \mathcal{C}$):** The scalar term,
+    implemented as a generalized inner product, acts as a
+    coherence-based gating mechanism. It functions effectively as
+    *anisotropic diffusion*, smoothing out noise in homogeneous regions
+    where features align with their context, thereby stabilizing the
+    learning dynamics.
+
+-   **Geometric Reaction ($H \wedge \mathcal{C}$):** The bivector term
+    introduces a rotational "reaction" force. Unlike simple scalar
+    reactions, this Clifford interaction generates *geometric
+    vorticity*. It preserves and enhances structural boundaries (edges)
+    where the feature vector diverges orthogonally from its local
+    context, counteracting the smoothing effects of diffusion.
+
+This perspective offers a compelling explanation for the network's
+effectiveness without FFNs: the architecture evolves raw pixel data into
+structured semantic representations through a cascade of *geometric
+pattern formation* steps, mirroring the emergence of complex structures
+in nature.
+
+## Hardware-Aware Geometric Approximation
+
+Our implementation reflects a philosophy of *Pragmatic Platonism*:
+bridging ideal mathematical structures with hardware realities.
+
+-   **Factorized Linear Laplacian:** While the context $\mathcal{C}(H)$
+    represents a continuous Laplacian operator, we approximate it via a
+    stack of two $3 \times 3$ depth-wise convolutions. This
+    factorization leverages the highly optimized convolution primitives
+    (cuDNN) on modern GPUs, ensuring high throughput while maintaining
+    the mathematical property of iterative diffusion.
+
+-   **The Cost of Shifts:** Our efficiency analysis reveals that the
+    computational bottleneck lies in the density of geometric sampling
+    (number of shifts), rather than the network depth. Currently, our
+    reliance on standard PyTorch primitives (e.g., `torch.roll`) incurs
+    memory-bound overheads. However, this also highlights a significant
+    opportunity: since the algorithm is theoretically $\mathcal{O}(N)$,
+    future custom kernel fusion (e.g., via Triton) could perform rolling
+    interactions on-the-fly in registers, potentially doubling the
+    throughput and bridging the gap with mature CNNs.
+
+# Conclusion and Future Work
+
+[W]{.lettrine}[e]{.smallcaps} presented the **Clifford Algebra Network
+(CAN)**, a vision backbone grounded in algebraic completeness rather
+than heuristic engineering. By operationalizing the Clifford Geometric
+Product as a linear-complexity token mixer, we demonstrated that FFNs
+can be rendered redundant, leading to a new class of highly efficient
+and geometrically interpretable models.
+
+By adhering to the mathematical principle of **algebraic completeness**,
+we derived a geometric interaction layer that is efficient, robust, and
+expressive. Our empirical results --- particularly the success of the
+"No-FFN" variant --- suggest that with the right geometric priors, deep
+learning models can be significantly simplified, potentially to the
+point where *geometry is all you need*. The name \"Clifford Algebra
+Network\" is deliberate: our current implementation only scratches the
+surface of what is possible within this rich mathematical framework. We
+highlight several promising avenues for future research:
+
+-   **Scaling to Large-Scale Data:** We plan to validate **CliffordNet**
+    on ImageNet-1K and ImageNet-21K. A key open question is whether the
+    "No-FFN" paradigm maintains its efficacy when the data scale
+    increases by orders of magnitude, or if the geometric interaction
+    requires wider channel mixing to capture the diversity of real-world
+    scenes.
+
+-   **Dense Prediction Tasks:** Due to its strict linear complexity
+    $\mathcal{O}(N)$, **CliffordNet** is theoretically ideal for
+    high-resolution tasks such as semantic segmentation and object
+    detection. Unlike standard ViTs that struggle with quadratic costs
+    at high resolutions, our architecture can process fine-grained
+    feature maps (e.g., $1024 \times 1024$) efficiently, making it a
+    strong candidate for next-generation dense vision backbones.
+
+-   **Higher-Order Geometric Products:** Our model utilizes the product
+    of two vectors (Grade 1 $\times$ Grade 1), which generates scalars
+    (Grade 0) and bivectors (Grade 2). Future versions of CAN could
+    explore interactions with higher-order geometric entities, such as
+    the product of a vector and a bivector ($v \cdot (u \wedge w)$).
+    This would allow the network to model more complex volumetric or
+    rotational dynamics, potentially benefiting 3D vision and video
+    understanding.
+
+-   **Optimized Geometric Topology (Decoupled Sampling):** Currently, we
+    share the same shift set $\mathcal{S}$ for both inner and exterior
+    products. However, our ablation study suggests a degree of
+    informational redundancy between the scalar and bivector streams. A
+    promising direction is to decouple the interaction topologies
+    ($\mathcal{S}_{dot} \neq \mathcal{S}_{wedge}$). By assigning
+    distinct receptive fields to the coherent (Inner) and structural
+    (Wedge) pathways --- essentially sampling independent diagonals of
+    the interaction matrix --- we could maximize the information entropy
+    of the layer without increasing computational cost.
+
+-   **Adaptive Geometric Topology:** Currently, our sparse rolling
+    mechanism employs a simple, heuristic set of fixed offsets (e.g.,
+    exponential powers), applied uniformly to both the inner (Dot) and
+    exterior (Wedge) product pathways. This assumes that feature
+    coherence and structural contrast operate at identical channel
+    distances, which may not be optimal. Future work could explore
+    **decoupling these interaction topologies** --- finding distinct
+    shift sets tailored for scalar vs. bivector interactions --- or
+    introducing **learnable/adaptive shifts** to dynamically discover
+    the optimal geometric connectivity for specific tasks. This can be
+    viewed as learning the connection coefficients on the feature
+    manifold.
+
+-   **Intrinsic Manifold Learning:** Currently, our approach operates on
+    an embedding of the geometric product. Future work could explore
+    intrinsic manifold operations, such as defining metrics based on
+    geodesic distances on the Grassmannian or integrating parallel
+    transport (as explored in RiemannFormer
+    [@ji2025riemannformerframeworkattentioncurved]), to further tighten
+    the connection between differential geometry and representation
+    learning.
+
+-   **Geometric Attention Augmentation:** Our "Shifted Generalized Inner
+    Product" reveals a limitation in standard Self-Attention: the scalar
+    dot product ($\mathbf{q} \cdot \mathbf{k}$) ignores channel
+    topology. We envision extending this concept to Transformers by
+    introducing **Geometric Multi-Head Attention**, where attention
+    heads are defined not by learned projections, but by cyclic channel
+    shifts. Combined with sparse attention mechanisms (e.g., windowing),
+    this could inject rich geometric inductive biases into ViTs without
+    incurring quadratic costs.
+
+-   **Hardware-Aware Optimization:** While our algorithmic complexity is
+    strictly linear, our current implementation relies on standard
+    PyTorch primitives (e.g., `torch.roll`) which involve memory-bound
+    permutation and broadcasting. We plan to develop custom **fused
+    CUDA/Triton kernels** to perform the rolling interaction and
+    geometric product on-the-fly within registers. This would eliminate
+    intermediate memory I/O, potentially delivering another
+    $2\times$--$3\times$ wall-clock speedup and bridging the engineering
+    gap with highly optimized convolution libraries (cuDNN).
+
+-   **Geometric Multi-Modal Fusion:** Beyond visual backbones, the
+    algebraic structure of **CliffordNet** offers a universal interface
+    for multi-modal learning (e.g., Vision-Language models). By treating
+    $H$ and $\mathcal{C}$ as heterogeneous modalities (e.g., Image and
+    Text tokens), the Clifford Geometric Product extends standard
+    *Cross-Attention* (scalar alignment) to include **Cross-Modal
+    Bivectors** (wedge product). This implies a new fusion paradigm
+    where modalities are not just aligned, but geometrically *composed*
+    into higher-order semantic planes, potentially offering richer
+    representations for generative tasks.
+
+-   **Data-Dependent Manifold Geometry:** Currently, our Laplacian
+    context $\mathcal{C}(H)$ relies on static convolution kernels,
+    implying a fixed geometric prior for all images. A compelling
+    direction, inspired by **RiemannFormer**
+    [@ji2025riemannformerframeworkattentioncurved], is to make the
+    metric structure *dynamic*. By formulating the LBO as a function of
+    the input features themselves (e.g., via dynamic convolutions or
+    local attention), we could model a coupled system where "matter
+    tells space how to curve" (features define the metric) and "space
+    tells matter how to move" (the metric guides the Clifford flow).
+
+-   **Symplectic Geometric Flow:** The prominence of the wedge product
+    ($H \wedge \mathcal{C}$) suggests a deep connection to **Symplectic
+    Geometry**, where dynamics are governed by a skew-symmetric
+    symplectic form. While our current task (classification) requires a
+    dissipative system to collapse information into labels, future work
+    could explore **Symplectic CliffordNets**. By enforcing symplectic
+    integrators (energy-preserving flows), this architecture could be
+    naturally adapted for tasks requiring conservation laws, such as
+    **physical dynamics simulation** or **video generation**,
+    effectively bridging the gap between computer vision and Hamiltonian
+    mechanics.

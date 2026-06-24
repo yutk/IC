@@ -1,0 +1,225 @@
+
+**Matrix Interpretation: Circulant Sparsity.** The rolling interaction
+can be rigorously interpreted through the lens of structured matrices.
+Conceptually, the full channel-wise interaction between state $H$ and
+context $\mathcal{C}$ forms a dense correlation matrix
+$\mathbf{M} \in \mathbb{R}^{D \times D}$, where $M_{i,j}$ represents the
+interaction between channel $i$ and $j$.
+
+Our cyclic shift operation ($\mathcal{T}_s$) effectively samples
+specific diagonals from this matrix. If we considered all possible
+shifts $s \in \{0, \dots, D-1\}$, the operation would be equivalent to a
+multiplication by a Circulant Matrix (or Toeplitz matrix without
+wrapping). By restricting $s$ to a sparse set $\mathcal{S}$ (e.g.,
+logarithmic steps), we enforce a **Structured Circulant Sparsity**. This
+implies that we approximate the full dense geometry by only retaining
+the most significant frequency bands in the channel interaction
+topology, reducing complexity from $\mathcal{O}(D^2)$ to
+$\mathcal{O}(|\mathcal{S}|D)$.
+
+## Gated Geometric Residual (GGR)
+
+To translate the continuous geometric evolution (Eq.
+[\[eq:general_ode\]](#eq:general_ode){reference-type="ref"
+reference="eq:general_ode"}) into a computational graph, we apply a
+first-order **Euler discretization**. By treating the network depth as
+discrete time steps $t=l$, the update rule naturally forms a residual
+connection:
+
+$$\label{eq:euler_step}
+    H_{l} = H_{l-1} + \Delta t \cdot \mathcal{F}(H_{l-1}, \mathcal{C}_{l-1})$$
+
+Here, the step size $\Delta t$ corresponds to a learnable scaling factor
+(implemented via LayerScale $\gamma$). While this formulation recovers
+the standard ResNet paradigm, we find that directly adding the raw
+geometric interaction to the identity path is suboptimal due to noise in
+the semantic stream.
+
+**Refined Update Rule.** To address this, we propose the **Gated
+Geometric Residual (GGR)**. We modify the discretization step to include
+a non-linear pre-filtering of the state and a gated injection of the
+geometric force. Formally, let $H_{geo}$ denote the output of the
+Clifford interaction layer. The update rule becomes:
+
+$$H_{l} = H_{l-1} + \gamma \odot \Big( \text{SiLU}(H_{l-1}) + \text{Gate}(H_{l-1}, H_{geo}) \odot H_{geo} \Big)$$
+
+This design acts as a **stabilized numerical solver**: the
+$\text{SiLU}(H_{l-1})$ term conditions the current state by suppressing
+background noise (negative values) before integrating the geometric
+updates, ensuring that the evolution is driven by salient features.
+
+## The gFFN Family: A Generalized Interaction Module {#sec:geoffn}
+
+Standard architectures typically decouple feature processing into
+spatial mixing (e.g., Attention, Conv) and channel mixing (FFN/MLP). We
+challenge this dichotomy by proposing the **geometric Feed-Forward
+Network (gFFN)**.
+
+gFFN acts as a **Spatial-Channel Entangler**. By leveraging the Clifford
+geometric product, it simultaneously performs channel mixing (via
+projection) and spatial modulation (via context interaction). We unify
+our architectural variants under this framework by defining three modes
+of geometric context $\mathcal{C}$:
+
+-   **gFFN-L (Local):** $\mathcal{C} = \Delta H$. Utilizes local
+    difference operators to capture high-frequency texture and edges.
+    This powers our **Nano** variant, maximizing efficiency.
+
+-   **gFFN-G (Global):** $\mathcal{C} = \text{GlobalAvg}(H)$. Utilizes
+    the global mean field to enforce semantic coherence.
+
+-   **gFFN-H (Hybrid):**
+    $\mathcal{C} = \Delta H + \beta \cdot \text{GlobalAvg}(H)$. Combines
+    micro and macro contexts via field superposition. This powers our
+    **CliffordNet** variants, achieving SOTA performance by integrating
+    multi-scale geometric priors.
+
+This modular design allows **CliffordNet** --- and **potentially other
+architectures** --- to flexibly trade off between local precision and
+global awareness based on computational constraints.
+
+## Algorithmic Summary
+
+To provide a holistic view of this paradigm shift, we present the
+complete forward pass of the ****CliffordNet** Block** in Algorithm
+[\[alg:clifford_block\]](#alg:clifford_block){reference-type="ref"
+reference="alg:clifford_block"}. This algorithm explicitly details the
+*No-FFN variant*, illustrating how the distinct geometric components ---
+Dual-Stream generation, Sparse Rolling Interaction, and Gated Geometric
+Residual --- orchestrate to evolve features. Notably, the workflow
+terminates immediately after the geometric fusion (Line 34), bypassing
+the computational and parameter overhead of the traditional MLP block
+used in MetaFormer architectures.
+
+::: algorithm
+::: algorithmic
+Feature map $\mathbf{X}_{l-1}$:
+[$(\mathtt{B}, \mathtt{H}, \mathtt{W}, \mathtt{C})$]{style="color: shapecolor"}
+Updated map $\mathbf{X}_{l}$ :
+[$(\mathtt{B}, \mathtt{H}, \mathtt{W}, \mathtt{C})$]{style="color: shapecolor"}
+
+[]{style="color: lgreen"} $\mathbf{X}_{ln}$ $\leftarrow$
+$\mathbf{LayerNorm}(\mathbf{X}_{l-1})$
+
+[]{style="color: lgreen"} $\mathbf{Z}_{det}$ $\leftarrow$
+$\mathbf{Linear}_{det}(\mathbf{X}_{ln})$ $\mathbf{Z}_{ctx}$ $\leftarrow$
+$\mathbf{SiLU}(\mathbf{BN}(\mathbf{DWConv}(\mathbf{X}_{ln})))$
+
+$\mathbf{Z}_{ctx} \leftarrow \mathbf{Z}_{ctx}-\mathbf{Z}_{det}$
+
+[]{style="color: lgreen"} $\mathbf{F}_{list} \leftarrow []$
+$\mathbf{Z}_{d}^{(s)} \leftarrow \mathbf{Roll}(\mathbf{Z}_{det}, s)$
+$\mathbf{Z}_{c}^{(s)} \leftarrow \mathbf{Roll}(\mathbf{Z}_{ctx}, s)$
+$\mathbf{W}^{(s)} \leftarrow \mathbf{Z}_{det} \odot \mathbf{Z}_{c}^{(s)} - \mathbf{Z}_{ctx} \odot \mathbf{Z}_{d}^{(s)}$
+$\mathbf{D}^{(s)} \leftarrow \mathbf{SiLU}(\mathbf{Z}_{det} \odot \mathbf{Z}_{c}^{(s)})$
+[]{style="color: lgreen"}
+$\mathbf{F}_{list}.\mathbf{append}(\mathbf{D}^{(s)})$
+$\mathbf{F}_{list}.\mathbf{append}(\mathbf{W}^{(s)})$
+$\mathbf{F}_{list}.\mathbf{append}(\mathbf{W}^{(s)}, \mathbf{D}^{(s)})$
+:::
+
+::: algorithmic
+[]{style="color: lgreen"} $\mathbf{G}_{raw}$ :
+[$(\dots, \mathtt{2|\mathcal{S}|C})$]{style="color: shapecolor"}
+$\leftarrow$ $\mathbf{Cat}(\mathbf{F}_{list})$ $\mathbf{G}_{raw}$ :
+[$(\dots, \mathtt{|\mathcal{S}|C})$]{style="color: shapecolor"}
+$\leftarrow$ $\mathbf{Cat}(\mathbf{F}_{list})$ $\mathbf{G}_{feat}$ :
+[$(\dots, \mathtt{C})$]{style="color: shapecolor"} $\leftarrow$
+$\mathbf{Linear}_{proj}(\mathbf{G}_{raw})$
+
+[]{style="color: lgreen"} $\mathbf{M}$ $\leftarrow$
+$\mathbf{Cat}([\mathbf{X}_{ln}, \mathbf{G}_{feat}])$ $\mathbf{\alpha}$
+$\leftarrow$ $\mathbf{Sigmoid}(\mathbf{Linear}_{gate}(\mathbf{M}))$
+[]{style="color: lgreen"} $\mathbf{H}_{mix}$ $\leftarrow$
+$\mathbf{SiLU}(\mathbf{X}_{ln}) + \mathbf{\alpha} \odot \mathbf{G}_{feat}$
+
+[]{style="color: lgreen"} []{style="color: lgreen"} $\mathbf{X}_{l}$
+$\leftarrow$
+$\mathbf{X}_{l-1} + \mathbf{Drop}(\mathbf{\gamma} \odot \mathbf{H}_{mix})$
+
+Return: $\mathbf{X}_{l}$  
+:::
+:::
+
+# Experiments
+
+[T]{.lettrine}[o]{.smallcaps} empirically validate the efficacy of our
+proposed **Clifford Interaction Ansatz**, we conduct extensive
+evaluations on the CIFAR-100 benchmark. While smaller in scale than
+ImageNet-1K, CIFAR-100 serves as a rigorous litmus test for
+architectural efficiency and generalization, particularly for
+lightweight models, due to its high class diversity and data sparsity
+(only 500 images per class).
+
+We position these experiments as a foundational *proof-of-concept*:
+confirming that geometric completeness can yield SOTA performance in
+resource-constrained regimes, paving the way for future scaling to
+larger datasets. To ensure a strictly fair comparison with established
+baselines, we adhere to a rigorous training recipe: 200 epochs, AdamW
+optimizer, cosine annealing, and regularization (AutoAugment, Random
+Erasing). For **CliffordNet**, we additionally employ DropPath
+[@huang2016deep] to regulate the training of our geometric interaction
+layers. In contrast, for classical CNN baselines (e.g., ResNet-18,
+MobileNetV2), we exclude DropPath to adhere to their canonical training
+protocols, where regularization is primarily handled by weight decay and
+data augmentation. By standardizing the optimizer (AdamW) and
+augmentation pipeline across all models, we ensure a rigorously
+controlled comparison, evaluating architectural capability under the
+same modern data regime.
+
+We employed a **patch_size of 2** to achieve a favorable trade-off
+between efficiency and accuracy. While the results presented herein rely
+on the **Differential Mode** due to its demonstrated superiority on
+CIFAR-100, we acknowledge that different data distributions may benefit
+from distinct geometric priors. Therefore, we preserve both the Absolute
+and Differential modes in our framework, allowing for flexible
+adaptation to other datasets.
+
+::: {#tab:main_results}
+  **Model**                   **Params**   **FFN?**   **Shifts**   **Time (min)**   **Top-1 Acc**
+  -------------------------- ------------ ---------- ------------ ---------------- ---------------
+  ***Nano Scale***                                                                 
+  ShuffleNetV2 1.0$\times$       1.4M        Yes          \-            66.2           74.60%
+  ****CliffordNet**-Nano**       1.4M         No          2             79.9         **77.82%**
+  ***Tiny Scale***                                                                 
+  MobileNetV2                    2.3M        Yes          \-            64.5           70.90%
+  ViT-Tiny                       2.7M        Yes          \-           149.9           65.87%
+  ****CliffordNet**-Lite**       2.6M         No          5            125.0         **79.05%**
+
+  : **Main Results on CIFAR-100.** We compare **CliffordNet** against
+  established efficient backbones under an identical training recipe.
+  **Note on Speed:** Baseline CNNs benefit from mature cuDNN kernel
+  optimizations. Despite relying on unoptimized PyTorch primitives
+  (e.g., rolling), ****CliffordNet**-Nano** remains highly competitive
+  in training time while delivering significantly superior accuracy with
+  fewer parameters.
+:::
+
+## Main Results and Efficiency Analysis
+
+Table [1](#tab:main_results){reference-type="ref"
+reference="tab:main_results"} presents the comparison with
+state-of-the-art efficient backbones. Our ****CliffordNet**-Lite**
+achieves **79.05%**, establishing a new SOTA for models under 3M
+parameters, surpassing ResNet-18 (11.2M) by a clear margin.
+
+**The Cost of Geometry vs. Depth.** We observe an interesting
+computational trade-off. Transitioning from **Nano** (2 shifts) to
+**Lite** (5 shifts) improves accuracy by $\sim$`<!-- -->`{=html}1.2% but
+increases training time by $\sim$`<!-- -->`{=html}56%. This indicates
+that the current bottleneck lies in the **geometric sampling density**
+(number of shifts). However, with CUDA acceleration applied to the
+Clifford Interaction, the training times for both the Nano and Lite
+variants become comparable (57.64 mins vs. 58.27 mins).
+
+**Baselines and Architectural Paradigms.** We benchmark **CliffordNet**
+against three representative efficient architectures. **MobileNetV2**
+[@sandler2018mobilenetv2] relies on inverted residuals and depth-wise
+convolutions. **ViT-Tiny** [@touvron2021training] represents the
+isotropic Transformer paradigm, which we evaluate under a constrained
+parameter budget (Ratio=1). Most notably, we include **ShuffleNetV2**
+[@ma2018shufflenet], which exemplifies the pinnacle of *structural
+engineering* in CNN design. To mitigate the information blockage caused
+by group convolutions, ShuffleNetV2 introduces a handcrafted "Channel
+Shuffle" operation, enabling cross-group information flow while
+optimizing Memory Access Cost (MAC).
