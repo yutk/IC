@@ -1,0 +1,205 @@
+
+::: {#tab:comparison}
+  **Model**                                          **Params**   **MLP Ratio**   **Top-1 Acc**
+  ------------------------------------------------- ------------ --------------- ---------------
+  *1.5M Scale (Nano)*                                                            
+  ShuffleNetV2 1.0$\times$                              1.4M           \-            74.60%
+  ****CliffordNet**-Nano**                            **1.4M**       **0.0**       **77.82%**
+  *2.5M Scale (Tiny)*                                                            
+  MobileNetV2                                           2.3M           \-            70.90%
+  ShuffleNetV2 1.5$\times$                              2.6M           \-            75.95%
+  ViT-Tiny                                              2.7M           1.0           65.87%
+  ****CliffordNet**-Lite**                            **2.6M**       **0.0**       **79.05%**
+  $>$*3.0M Scale (Small)*                                                        
+  ResNet-18                                            11.2M           \-            76.75%
+  ResNet-50                                            23.7M           \-            79.14%
+  DenseNet-121                                          7.0M           \-            80.20%
+  ****CliffordNet**-32**(3 shifts,\_mode='full')      **4.8M**       **0.0**       **81.42%**
+  ****CliffordNet**-64**(5 shifts,\_mode='inner')     **8.6M**       **0.0**       **82.46%**
+
+  : **Comparison with Efficient Backbones on CIFAR-100.**
+  **CliffordNet** outperforms strong baselines across all parameter
+  scales.
+:::
+
+**Analysis.** As shown in Table
+[2](#tab:comparison){reference-type="ref" reference="tab:comparison"},
+while ShuffleNetV2 achieves a strong accuracy of 74.60% through its
+ingenious engineering heuristics, our ****CliffordNet**-Nano** surpasses
+it by **4.3%** with comparable parameters. This result suggests that the
+*implicit* channel mixing induced by our mathematically grounded
+Clifford interaction (via the shifted geometric product) is more
+effective than the *explicit*, handcrafted channel shuffling used in
+traditional efficient CNNs. Our small models match or outperform the
+performance of ResNet-18 and MobileNetV2 by a large margin, validating
+our hypothesis that geometric interactions can replace generic MLPs. To
+prove that our efficiency stems from the architecture and not the
+dataset, we trained a standard ViT-Tiny with 'mlp_ratio=1.0'. The model
+**collapsed** to 65.87% accuracy (Table
+[2](#tab:comparison){reference-type="ref" reference="tab:comparison"}),
+whereas ****CliffordNet**-Lite** maintained 79+%. This confirms that
+standard attention lacks the geometric density to function without heavy
+FFNs.
+
+**Scalability and Comparison with Heavyweights.** As shown in Table
+[2](#tab:comparison){reference-type="ref" reference="tab:comparison"},
+**CliffordNet** demonstrates exceptional parameter efficiency. The
+**CliffordNet-Lite** (2.6M) outperforms ResNet-18 (11.2M) by **+2.3%**
+while using $\sim$`<!-- -->`{=html}4$\times$ fewer parameters. Scaling
+the depth yields significant gains: **CliffordNet-32** (4.8M) surpasses
+both ResNet-50 and DenseNet-121. Our deeper variant, **CliffordNet-64**
+(8.6M), achieves **82.46%**, confirming that the geometric evolution
+mechanism scales robustly to high-performance regimes entirely *without*
+FFNs.
+
+All the models here are **trained from scratch**, without using any
+pre-trained weights or transfer learning techniques, and without using
+warm-up training epochs.
+
+**Discussion.** While Vision Transformers are celebrated for their
+global receptive field, we argue that this \"global\" capability comes
+at the cost of **interaction poverty**. The standard dot-product
+attention compresses the complex, high-dimensional relationship between
+two tokens into a single scalar ($\mathbf{q} \cdot \mathbf{k}$). This
+operation is fundamentally lossy: it discards the directional and
+structural information (the bivector component) inherent in the feature
+space. Consequently, Transformers must rely on heavy,
+parameter-inefficient FFNs to reconstruct and process these lost feature
+dimensions.
+
+In contrast, CliffordNet takes the opposite approach. We prioritize
+local algebraic completeness over global scalar matching. By
+operationalizing the full Geometric Product (and recovering the channel
+topology via shifted generalized inner products), we extract a dense,
+information-rich representation from local neighborhoods. Our results
+show that a network built on **rich local interactions** can outperform
+one built on **sparse global attention**, challenging the prevailing
+dogma that global is always better.
+
+### Ablation Studies {#ablation-studies .unnumbered}
+
+::: table*
+  **Model Variant**                         **Shifts**     **Params**   **Top-1 Acc**  
+  --------------------------------------- --------------- ------------ --------------- --
+  *Baseline (MobileNetV2)*                      \-            2.3M         70.90%      
+  ****CliffordNet**-Nano(abs)**             2 (\[1,2\])      1.43M         76.41%      
+  ****CliffordNet**-Lite(abs)**            5 (\[1..16\])     2.61M         77.63%      
+  ****CliffordNet**-Nano(diff)**            2 (\[1,2\])      1.43M         77.82%      
+  ****CliffordNet**-Lite(diff)**           5 (\[1..16\])     2.61M         79.05%      
+  ****CliffordNet**-Nano(diff)+gFFN-G**     2 (\[1,2\])      2.22M         78.22%      
+  ****CliffordNet**-Lite(diff)+gFFN-G**    5 (\[1..16\])     3.40M         79.57%      
+:::
+
+**Impact of Context Mode and Interaction Density.** To disentangle the
+contributions of geometric interaction density (number of shifts) and
+interaction modes, we analyze the variants of **CliffordNet**. Table
+[\[tab:ablation_main\]](#tab:ablation_main){reference-type="ref"
+reference="tab:ablation_main"} reveals two key insights. First, the
+**Differential Mode** (pure $\Delta H$) consistently outperforms the
+Absolute Mode by $\sim$`<!-- -->`{=html}1.4%, confirming that
+representation learning benefits from filtering out static self-energy.
+Second, increasing the geometric sampling density (Shifts $2 \to 5$) and
+integrating the Global Geometric FFN (+gFFN-G) yields further gains.
+Notably, even our minimal **Nano(diff)** variant achieves **77.82%**,
+surpassing the MobileNetV2 baseline by nearly **7%** with 38% fewer
+parameters.
+
+::: {#tab:component_analysis}
+  ----------------- --------------- --------------------------------------- -------------- ------------
+  **Interaction**    **Algebraic**               **Diagonal**                **Feature**    **Top-1**
+  **Variant**          **Type**                  **(Energy)**                 **Focus**      **Acc**
+  **Inner-Only**       Symmetric     []{style="color: green"} (Has Energy)    Coherence       78.17%
+  **Wedge-Only**       Anti-Sym       []{style="color: red"} (No Energy)      Structure       77.76%
+  **CliffordNet**    **Geometric**         []{style="color: green"}          **Complete**   **79.05%**
+  ----------------- --------------- --------------------------------------- -------------- ------------
+
+  : **Component Analysis: Scalar Energy vs. Bivector Structure.** We
+  disentangle the Clifford Interaction into Inner-only and Wedge-only
+  variants (both  1.63M params). The **Inner** product captures feature
+  magnitude (energy) via diagonal terms ($u_i u_i$), while the **Wedge**
+  product is strictly anti-symmetric ($u_i \wedge u_i = 0$), relying
+  solely on structural relations. Remarkably, the Wedge variant rivals
+  the Inner variant despite lacking explicit energy information, and
+  their combination (CliffordNet) yields the best performance.
+:::
+
+**Inner Product vs. Exterior Product.** To disentangle the distinct
+contributions of scalar and bivector components, we compare
+**Inner-Only** and **Wedge-Only** variants under identical settings
+($\mathcal{S}=\{1, 2, 4, 8, 16\}$). All reported results here utilize
+the Differential Mode.
+
+Table [3](#tab:component_analysis){reference-type="ref"
+reference="tab:component_analysis"} shows that Inner-Only (**78.17%**)
+slightly outperforms Wedge-Only (**77.76%**). However, this comparison
+reveals a profound geometric insight regarding **Diagonal Energy**:
+
+1.  **Inner Product:** The generalized inner product includes
+    near-diagonal correlations. Crucially, it implicitly encodes feature
+    *magnitude* or *energy* (akin to $x_i^2$), which is fundamental for
+    activation-based deep learning.
+
+2.  **Wedge Product:** The exterior product is strictly anti-symmetric
+    ($x \wedge x = 0$). It inherently discards all self-magnitude
+    (energy) information and relies solely on cross-channel geometric
+    relations.
+
+**Remarkable Robustness of Bivectors.** Despite operating without
+explicit energy information, the Wedge-Only variant achieves performance
+nearly on par with the Inner-Only baseline. This suggests that the
+**structural topology** (captured by bivectors) is almost as
+discriminative as the feature intensity itself. The combination of the
+two (CliffordNet) thus provides the complete picture: Energy (Inner) +
+Structure (Wedge).
+
+**Data-Driven Geometric Selection.** By providing the full spectrum of
+geometric interactions (both scalar coherence and bivector structure),
+**CliffordNet** avoids hard-coding inductive biases regarding which
+feature type is more discriminative. Instead, the learnable projection
+layer $\mathcal{P}$ acts as a **soft selector**, dynamically weighting
+the contribution of the inner and exterior products based on the data
+distribution. For texture-heavy tasks, the network may prioritize the
+wedge product; for shape-biased tasks, it may favor the inner product.
+This **algebraic completeness** ensures that the optimal geometric
+representation is always within the hypothesis space of the model,
+maximizing generalization across diverse visual domains. For
+resource-constrained deployment, structural pruning could be applied to
+selectively remove either the scalar or bivector pathways if the target
+task relies predominantly on one geometric mode.
+
+# Discussion {#sec:discussion}
+
+[I]{.lettrine}[n]{.smallcaps} this section, we analyze the theoretical
+implications of our empirical findings, interpreting why a pure
+geometric framework can outperform established architectural paradigms,
+and positioning **CliffordNet** within the broader landscape of
+geometric deep learning.
+
+## Why does the "No-FFN" Paradigm Work?
+
+The most counter-intuitive finding of this work is that **CliffordNet**
+achieves a high performance (77.63% on CIFAR-100) even without
+Feed-Forward Networks (FFNs), a component previously considered
+indispensable in MetaFormer architectures for channel mixing and
+non-linearity. We attribute this success to the **Algebraic Density** of
+the Clifford Interaction:
+
+-   **Internalized Non-linearity:** In standard ViTs, the Attention
+    mechanism is primarily a linear aggregation (post-softmax),
+    necessitating a heavy FFN ($\text{ratio}=4$) to provide feature
+    transformation capacity. In contrast, our Clifford Geometric Product
+    inherently involves multiplicative second-order terms (the bivector
+    $u \wedge v$ and scalar $u \odot v$). When combined with the
+    non-linear GGR gating, the interaction layer itself acts as a
+    powerful function approximator. The geometric interaction
+    effectively "internalizes" the complexity typically delegated to
+    external MLPs.
+
+-   **Structured vs. Brute-force Mixing:** An FFN performs dense,
+    agnostic channel mixing via large matrix multiplications. Our
+    Shifted Geometric Product performs *structured* mixing based on the
+    ring topology of the feature space. Our results suggest that this
+    geometrically constrained mixing is more sample-efficient than the
+    brute-force connectivity of large MLPs, allowing the network to
+    perform high-level reasoning with significantly fewer parameters.
+

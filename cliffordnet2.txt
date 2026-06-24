@@ -1,0 +1,206 @@
+
+# Methodology
+
+[I]{.lettrine}[n]{.smallcaps} this work, we propose a new family of
+architectures, the **Clifford Algebra Networks (CANs)**, which leverage
+the rich structure of **Geometric Algebra** to drive **feature
+evolution**. While the full algebraic space offers a vast landscape of
+geometric operations (e.g., multivector convolutions, rotations via
+rotors), we begin by instantiating the **first generation** of CANs,
+which we term ****CliffordNet****.
+
+**CliffordNet** is built upon the most fundamental operation in Clifford
+Algebra: the **Geometric Product** ($uv = u \cdot v + u \wedge v$). The
+core hypothesis is that this algebraically complete interaction is
+sufficient to replace the decoupled mixing stages of standard backbones.
+In the following part of this section, we present the theoretical
+foundation of our approach, moving from a general ansatz of feature
+evolution to the specific instantiation using Clifford Algebra.
+
+## Preliminaries
+
+Given an input image
+$I \in \mathbb{R}^{\mathbb{H} \times \mathbb{W} \times 3}$, we apply a
+patch embedding layer (typically a convolution with kernel size and
+stride $P$) to project pixel patches into a latent feature space.
+**Crucially, unlike standard Vision Transformers that flatten patches
+into a 1D sequence, we maintain the 2D spatial arrangement** of the
+tokens throughout the network to facilitate geometric context modeling.
+
+We denote the feature state at a given layer as
+$X \in \mathbb{R}^{h \times w \times D}$, where:
+
+-   $h = \mathbb{H}/P$ and $w = \mathbb{W}/P$ represent the feature map
+    resolution.
+
+-   $D$ denotes the channel (feature) dimension.
+
+**Isotropic Architecture.** Unlike hierarchical backbones (e.g., ResNet,
+Swin) that progressively reduce spatial resolution while increasing
+channel width, **CliffordNet** adopts an **isotropic (columnar)
+design**. Upon the initial patch projection, the feature map dimensions
+$(h \times w \times D)$ remain constant throughout all $L$ layers. This
+design choice aligns with our theoretical formulation of feature
+learning as a continuous geometric flow within a fixed phase space,
+allowing for deep stacking of interaction blocks without spatial
+information loss. We focus on designing an interaction mechanism that
+scales linearly with respect to both $N=hw$ and $D$.
+
+Throughout this paper, unless otherwise specified, we formulate our
+equations in a pointwise manner. Let $H(t) \in \mathbb{R}^D$ denote the
+feature vector of a specific token at layer (time) $t$. The global
+feature map is thus a vector field
+$\mathbf{H} : \Omega \to \mathbb{R}^D$ defined over the spatial grid
+$\Omega$. Operations such as the Clifford product are applied pointwise,
+while the context operator $\mathcal{C}(\cdot)$ (instantiated via
+convolution) aggregates spatial information from the local neighborhood
+of the vector field.
+
+## A General Framework for Feature Evolution
+
+We model the layer-wise update of visual features as **a continuous
+dynamic evolution process**. Specifically, we hypothesize that the
+evolution of $H$ follows a differential equation governed by the
+**interaction between the current state and its geometric context**:
+
+$$\label{eq:general_ode}
+    \frac{\partial H}{\partial t} = \mathcal{F}\Big( H, \mathcal{C}(H) \Big)$$
+
+Here, $\mathcal{C}(H)$ represents the contextual field derived from $H$,
+and $\mathcal{F}$ is an interaction function coupling the state and its
+context. This formulation generalizes Residual Networks, where the
+residual branch approximates the derivative
+$\frac{\partial H}{\partial t}$. Our core innovation lies in the
+specific design of $\mathcal{C}$ and $\mathcal{F}$ to incorporate
+explicit geometric reasoning.
+
+## The Clifford Interaction Ansatz
+
+To fully capture the geometric relationship between the state $H$ and
+its context $\mathcal{C}$, we define the interaction $\mathcal{F}$ using
+the **Clifford Geometric Product**.
+
+Standard neural network operations (like dot-product attention)
+typically project interactions onto a scalar field. We argue that this
+is geometrically lossy. We define the interaction force as a projection
+of the full geometric product:
+$$\mathcal{F}(H, \mathcal{C}) \coloneqq \mathcal{P}\left( \underbrace{H \cdot \mathcal{C}}_{\text{Coherence}} \oplus \underbrace{H \wedge \mathcal{C}}_{\text{Structure}} \right)$$
+
+where $\mathcal{P}$ is a learnable projection operator mapping the
+multi-grade Clifford space (scalars + bivectors) back to the vector
+space $\mathbb{R}^D$. This formulation unifies two distinct geometric
+priors:
+
+1.  **The Generalized Inner Product ($H \cdot \mathcal{C}$):** This term
+    captures the *alignment* or similarity between the feature and its
+    context. In our implementation, we compute this as an element-wise
+    Hadamard product followed by a linear mixing. It acts as a **gating
+    mechanism** or a diffusion force, regulating feature magnitude based
+    on coherence.
+
+2.  **The Exterior Product ($H \wedge \mathcal{C}$):** This term
+    constructs a bivector (2-blade) representing the plane spanned by
+    $H$ and $\mathcal{C}$. It resides on the **Grassmann manifold
+    $\text{Gr}(2, D)$**. This term captures *orthogonality* and
+    structural variation. Physically, it acts as a geometric torque or
+    vorticity, inducing rotations in the feature space to highlight
+    edges and texture boundaries where the local context diverges from
+    the center.
+
+**Primer on Bivector Bases.** To demystify the exterior product,
+consider the input features in a standard basis
+$\{ \mathbf{e}_1, \dots, \mathbf{e}_D \}$. The wedge product
+$\mathbf{u} \wedge \mathbf{v}$ yields a **bivector**, which can be
+expanded as a linear combination of basis bivectors:
+
+$$\mathbf{u} \wedge \mathbf{v} = \sum_{1 \le i < j \le D} (u_i v_j - v_i u_j) (\mathbf{e}_i \wedge \mathbf{e}_j)$$
+
+Here, each basis element $\mathbf{e}_i \wedge \mathbf{e}_j$ represents a
+unit oriented plane spanning dimensions $i$ and $j$. While the full
+bivector space has dimension $\binom{D}{2}$, our architecture does not
+compute all coefficients. Instead, it selectively computes those
+corresponding to specific spatial/channel relationships defined by the
+rolling shifts, ensuring efficiency while capturing essential geometric
+structures.
+
+**Remark: Vectorization of the Geometric Product.** Strictly speaking,
+the standard Clifford geometric product yields a *multivector* residing
+in a graded algebra space (mixing scalars and bivectors). To adapt this
+algebraic structure to the vector-space formalism of deep neural
+networks, we interpret the direct sum $\oplus$ as a **channel-wise
+concatenation**. This operation effectively embeds the heterogeneous
+multivector components into a unified high-dimensional feature space
+($\mathbb{R}^{2D}$). The subsequent projection $\mathcal{P}$ then acts
+as a learnable *contraction* operator, fusing the coherent
+(scalar-derived) and structural (bivector-derived) information back into
+the fundamental latent dimension. This formulation allows us to harness
+the algebraic completeness of Clifford theory while maintaining
+compatibility with standard backpropagation dynamics.
+
+## Context Instantiation: Local-Global Duality {#sec:context}
+
+The geometric context $\mathcal{C}(H)$ serves as the reference field
+driving feature evolution. In our framework, $\mathcal{C}$ is not
+constrained to a single scale; rather, it can be instantiated to capture
+either or **global semantic coherence**, depending on the design
+constraints.
+
+-   **Local Context (Implicit Globality):** For extreme efficiency,
+    $\mathcal{C}$ can be instantiated via local operators (e.g.,
+    convolutions). Here, the global receptive field emerges implicitly
+    through the layer-wise propagation of local interactions, akin to a
+    diffusion process.
+
+-   **Global Context (Explicit Globality):** To maximize performance,
+    $\mathcal{C}$ can be derived from a global summary (e.g., global
+    average, linear attention). This mirrors the global information flow
+    in Transformers but differs fundamentally in complexity. While
+    Transformers rely on quadratic Attention ($\mathcal{O}(N^2)$), our
+    **Global Clifford Interaction** remains strictly linear
+    ($\mathcal{O}(N)$), interacting the local state $H_i$ with the
+    global mean field $\mathcal{C}_{glo}$.
+
+**Design Choice.** We posit that the **Global Context** variant is the
+natural geometric successor to the standard Feed-Forward Network (FFN).
+While FFNs mix channels blindly, the Global Clifford Interaction aligns
+local features with the global scene context geometrically. Thus, for
+our high-performance variants, we employ a superposition of both scales.
+
+**1. Instantiating the Local Context (Diffusion).**
+
+**Factorized Linear Laplacian (The Smoothing Step).** To capture
+macroscopic structures with a large receptive field (e.g., $7 \times 7$)
+while optimizing parameter efficiency, we adopt a **factorized**
+strategy. We define the local context field $\mathcal{C}_{loc}$ as a
+stack of two smaller depth-wise convolutions separated by non-linear
+activation:
+
+$$\mathcal{C}_{loc}(H) = \text{Conv}_{3 \times 3} \Big( \text{Conv}_{3 \times 3}(H) \Big)$$
+
+This design is **hardware-aware**: it leverages highly optimized
+$3 \times 3$ convolution primitives (e.g., cuDNN) to ensure high
+throughput, avoiding the latency overhead of sparse or irregular
+operators.
+
+**Generalized Geometric Prior (The Adaptation Step).** We further
+generalize the context definition by introducing a *self-energy
+suppression factor* $\lambda \in \{0, 1\}$. The final context
+$\mathcal{C}$ entering the interaction layer is defined as:
+
+$$\mathcal{C} = \mathcal{C}_{loc}(H) - \lambda \cdot H$$
+
+This formulation unifies two distinct geometric modes based on model
+capacity:
+
+-   **Differential Mode ($\lambda=1$):** Here, the context effectively
+    becomes the **discrete Laplacian** $\mathcal{C} \approx \Delta H$.
+    This formulation acts as a pure **geometric high-pass filter**,
+    explicitly suppressing the base feature intensity from the identity
+    path. We find this optimal for capacity-constrained models, as it
+    maximizes the signal-to-noise ratio of structural variations.
+
+-   **Absolute Mode ($\lambda=0$):** $\mathcal{C} = \mathcal{C}_{loc}$.
+    This acts as an **energy-preserving flow**. The subsequent inner
+    product ($H \cdot \mathcal{C} \approx \|H\|^2 + H \cdot \Delta H$)
+    retains feature intensity information.
+

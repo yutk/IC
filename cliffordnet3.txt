@@ -1,0 +1,212 @@
+
+**2. Global-Local Geometric Superposition**
+
+While the local context effectively captures intricate local geometric
+structures, integrating the global context can further enhance the
+overall representation. To achieve this without the quadratic cost of
+self-attention, we introduce a **Dual-Scale Superposition** mechanism.
+
+We define a global context stream $\mathcal{C}_{glo}$ derived from the
+global average of the feature field:
+
+$$\mathcal{C}_{glo} = \text{GlobalAvgPool}(H)$$
+
+We then compute the Clifford interaction between the state $H$ and this
+global context. This operation, which we term **geometric FFN-Global
+(gFFN-G)**, serves as a geometrically interpretable alternative to
+standard MLPs. gFFN-G computes the full geometric product
+$H \mathcal{C}_{glo}$. The **Wedge term** ($H \wedge \mathcal{C}_{glo}$)
+specifically highlights features that deviate from the global background
+(saliency detection), while the **Inner term**
+($H \cdot \mathcal{C}_{glo}$) reinforces features consistent with the
+global scene.
+
+**Unified Superposition Principle.** Following the physical principle of
+field superposition, we integrate the local and global geometric forces
+via a weighted summation. The governing evolution equation is thus
+generalized as:
+
+$$\label{eq:superposition}
+    \frac{\partial H}{\partial t} = \mathcal{P}_{loc}\Big( H (\mathcal{C}_{loc}) \Big) + \beta \cdot \mathcal{P}_{glo}\Big( H (\mathcal{C}_{glo}) \Big)$$
+
+where: $\mathcal{C}_{loc} \approx \Delta H$ represents the local
+differential context (via factorized convolutions).
+$\mathcal{C}_{glo} = \text{GlobalAvg}(H)$ represents the global mean
+field. $\beta \in \{0, 1\}$ serves as a **structural switch**: $\beta=0$
+prioritizes extreme parameter efficiency by relying solely on local
+geometric diffusion; $\beta=1$ integrates the global interaction
+mechanism to capture long-range semantic dependencies.
+
+This design allows the network to simultaneously sharpen local
+boundaries (via local curvature) and highlight salient objects (via
+global contrast), unifying micro and macro perception in a single,
+linear-complexity update step.
+
+**3. Unified Algebraic Mechanism.**
+
+Crucially, despite the distinct physical interpretations of
+$\mathcal{C}_{loc}$ (local curvature) and $\mathcal{C}_{glo}$ (global
+mean field), both terms in Eq.
+([\[eq:superposition\]](#eq:superposition){reference-type="ref"
+reference="eq:superposition"}) are governed by an identical algebraic
+mechanism: the Clifford Geometric Product.
+
+Therefore, in the following sections, we focus our derivation on the
+general interaction form
+$\mathcal{F}(H, \mathcal{C}) = \mathcal{P}(H(\mathcal{C}))$. Whether $H$
+interacts with its neighbor or the global context, the underlying
+operation remains the same: a unification of the generalized inner
+product (coherence) and the exterior product (structure):
+
+$$\label{eq:evolution_decomp}
+    \frac{\partial H}{\partial t} = \mathcal{P}\Big( H (\mathcal{C}(H)) \Big) = \mathcal{P}\Big( \underbrace{\mathcal{D}(H, \mathcal{C})}_{\text{Scalar Component}} \oplus \underbrace{\mathcal{W}(H, \mathcal{C})}_{\text{Bivector Component}} \Big)$$
+
+where the operators $\mathcal{D}(\cdot, \cdot)$ and
+$\mathcal{W}(\cdot, \cdot)$ correspond to the **Generalized Inner
+Product** and **Exterior Product** components of the Clifford geometric
+product, respectively.
+
+**From Full Operators to Sparse Approximations.** Calculating the full
+operators $\mathcal{D}$ and $\mathcal{W}$ densely (i.e., all-to-all
+channel interactions) would incur quadratic complexity
+$\mathcal{O}(D^2)$. To ensure scalability, we approximate these full
+operators using a **Sparse Rolling** strategy. In the following section,
+we define their efficient discretizations, denoted as $\mathcal{D}_s$
+and $\mathcal{W}_s$, parameterized by cyclic shift offsets $s$.
+
+## Efficient Realization: The Shifted Geometric Product
+
+Directly computing the full Clifford Geometric Product for all channel
+pairs requires calculating the complete outer product matrix, which
+scales quadratically with the channel dimension $\mathcal{O}(D^2)$. To
+maintain the linear complexity required for high-dimensional vision
+backbones, we introduce a **Sparse Rolling Interaction** strategy.
+
+**The Translation Operator.** We generalize the standard geometric
+product using a channel translation operator $\mathcal{T}_s$, which
+cyclically shifts the feature vector by an offset $s$. For a set of
+sparse shift offsets $\mathcal{S}$, we first define the scalar and
+bivector components using the Hadamard product $\odot$:
+$$\begin{aligned}
+    \label{eq:rolling_ops}
+    \mathcal{D}_s(H, \mathcal{C}) &= \text{SiLU}\Big( H \odot \mathcal{T}_s(\mathcal{C}) \Big) \\
+    \mathcal{W}_s(H, \mathcal{C}) &= H \odot \mathcal{T}_s(\mathcal{C}) - \mathcal{T}_s(H) \odot \mathcal{C}
+\end{aligned}$$
+
+**The Geometric Product as a Spectrum.** Conceptually, the full
+geometric product $H \mathcal{C}$ encompasses all pairwise interactions
+between channels $i$ and $j$. This can be visualized as a dense
+correlation matrix. Our efficient realization does not compute this
+entire matrix; instead, it extracts specific spectral components
+corresponding to fixed channel offsets. Let $[ H \mathcal{C} ]_s$ denote
+the subset of interaction terms where the channel indices differ by $s$
+(i.e., interactions between $h_c$ and $\kappa_{c+s}$). We define this
+slice as:
+
+$$_s \coloneqq \underbrace{\mathcal{D}_s(H, \mathcal{C})}_{\text{Scalar Component}} \oplus \underbrace{\mathcal{W}_s(H, \mathcal{C})}_{\text{Bivector Component}}$$
+
+By implementing this extraction via the rolling operator
+$\mathcal{T}_s$, we recover these specific diagonals of the full
+geometric product with linear complexity.
+
+<figure id="fig:wedge_viz">
+
+<figcaption> Visualizing the Efficient Wedge Product. We operationalize
+the Geometric Product via a linear-complexity rolling mechanism. The
+Wedge Product branch captures structural variation. Instead of computing
+a full quadratic tensor, we cyclically shift the feature streams (<span
+class="math inline">𝒯<sub><em>s</em></sub></span>) to compute cross-term
+differences. Geometrically, this constructs a <strong>bivector</strong>
+(green plane), representing the oriented area and orthogonality between
+the state <span class="math inline"><strong>h</strong></span> and
+context <span
+class="math inline"><strong>c</strong></span>.</figcaption>
+</figure>
+
+**Implementation Details.** In terms of explicit tensor indices, let
+$H_{i,c}$ and $\mathcal{C}_{i,c}$ denote the feature and context values
+at spatial position $i$ and channel $c$. The operator formulations above
+translate to the following element-wise computations:
+
+$$\begin{aligned}
+    \label{eq:shifted_indices}
+    \text{Dot}^{(s)}_{i,c} &= \text{SiLU}\Big( H_{i,c} \cdot \mathcal{C}_{i, (c+s)\%D} \Big) \\[0.5em]
+    \text{Wedge}^{(s)}_{i,c} &= H_{i,c} \cdot \mathcal{C}_{i, (c+s)\%D} - \mathcal{C}_{i,c} \cdot H_{i, (c+s)\%D}
+\end{aligned}$$
+
+We visually illustrate the mechanism of Wedge Product in Figure
+[1](#fig:wedge_viz){reference-type="ref" reference="fig:wedge_viz"}. By
+cyclically shifting the feature streams, we effectively pair the current
+state with channel-wise distant context without incurring random memory
+access costs.
+
+**Interpretation.** The **Inner term** (Eq.
+[\[eq:shifted_indices\]](#eq:shifted_indices){reference-type="ref"
+reference="eq:shifted_indices"} top) corresponds to a *generalized inner
+product* $\mathbf{u}^\top \mathbf{P}_s \mathbf{v}$, where $\mathbf{P}_s$
+is the cyclic permutation matrix corresponding to shift $s$. Enhanced
+with the SiLU activation, it acts as a non-linear coherence gate,
+filtering features based on their alignment with the shifted context.
+The **Wedge term** (Eq.
+[\[eq:shifted_indices\]](#eq:shifted_indices){reference-type="ref"
+reference="eq:shifted_indices"} bottom) explicitly computes the
+**Bivector Coefficients** for the plane spanned by basis vectors
+$\mathbf{e}_c$ and $\mathbf{e}_{c+s}$. Geometrically, this term
+represents the oriented area of the parallelogram spanned by the feature
+vectors. This area is maximized when features are orthogonal, allowing
+the network to explicitly detect structural variations and edges. The
+Wedge term explicitly computes the bivector coefficients
+($h_i c_{i+s} - c_i h_{i+s}$), strictly adhering to the anti-symmetric
+definition of the exterior product to capture geometric orientation.
+
+**Remark on Basis Orientation.** It is worth noting that due to the
+cyclic boundary conditions of the roll operator $\mathcal{T}_s$, the
+channel indices pairs $(c, (c+s)\%D)$ may wrap around. Since the
+exterior product is anti-symmetric
+($\mathbf{e}_i \wedge \mathbf{e}_j = -\mathbf{e}_j \wedge \mathbf{e}_i$),
+wrapped terms effectively correspond to a negative basis orientation
+compared to a canonical ordered basis (where $i<j$). However, explicit
+sorting to enforce canonical ordering is computationally wasteful and
+breaks vectorization. In our design, these sign flips are absorbed by
+the subsequent learnable linear projection $\mathcal{P}$. The network
+automatically learns to interpret the signed bivector coefficients,
+allowing us to maintain a purely vectorized, hardware-efficient
+implementation without branching logic.
+
+By approximating the dense metric tensor with this sparse set of shifted
+interactions, we reduce the computational complexity from quadratic to
+linear $\mathcal{O}(N \cdot D \cdot |\mathcal{S}|)$, making
+**CliffordNet** highly scalable while retaining rigorous geometric
+expressivity.
+
+### Structural Inductive Bias vs. Learned Topology {#structural-inductive-bias-vs.-learned-topology .unnumbered}
+
+Mathematically, the shifted inner product term
+$\mathbf{u} \cdot (\mathcal{T}_s \mathbf{v})$ can be formalized as a
+**bilinear form** $\mathbf{u}^\top \mathbf{P}_s \mathbf{v}$. Unlike the
+standard inner product (where $\mathbf{P}_s=\mathbf{I}$), this
+formulation generalizes the notion of similarity. Here, $\mathbf{P}_s$
+acts as an adjacency operator defining a specific **topological
+connectivity** between channels. This allows the network to measure
+coherence not just between identical features, but across semantically
+related yet spatially distant feature channels encoded at specific
+intervals $s$.
+
+One might ask: why predefine the shifts $\mathcal{S}$ instead of
+learning a full interaction matrix
+$\mathbf{A} \in \mathbb{R}^{D \times D}$ to parameterize the bilinear
+form $\mathbf{u}^\top \mathbf{A} \mathbf{v}$? Learning a full matrix
+would incur a quadratic parameter cost $\mathcal{O}(D^2)$ and
+computational complexity, essentially reintroducing the heavy channel
+mixing of standard FFNs/Attention which we aim to eliminate. Instead, we
+impose a strong **structural inductive bias**: we assume that the latent
+feature space possesses a ring-like topology, where semantic
+dependencies can be efficiently captured via a sparse set of multi-scale
+interactions.
+
+By restricting the connectivity to a fixed set of exponential shifts
+(e.g., $s \in \{1, 2, 4, \dots\}$), we enforce a **structured sparsity**
+constraint. This design allows the network to propagate information
+globally across the channel dimension with logarithmic path length,
+achieving the expressivity of dense mixing with only linear
+$\mathcal{O}(D)$ complexity.

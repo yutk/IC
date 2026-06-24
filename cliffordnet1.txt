@@ -1,0 +1,171 @@
+# Introduction
+
+::: epigraph
+"The two systems \[Hamilton's and Grassmann's\] are not only consistent
+with one another, but they are actually parts of a larger whole.\"
+
+--- [William Kingdon Clifford]{.upright}, 1878
+:::
+
+[T]{.lettrine}[h]{.smallcaps}e design of deep neural networks has long
+been dominated by a dichotomy: engineering empiricism versus physical
+mimicry. On one hand, architectures like the Vision Transformer (ViT)
+[@dosovitskiy2020image] rely on the stacking of engineered blocks
+(Self-Attention + MLP), a pattern now known as "MetaFormer"
+[@yu2022metaformer]. On the other hand, recent works attempt to ground
+deep learning in physical laws, modeling networks as discretizations of
+diffusion processes or fluid dynamics.
+
+**Beyond Physical Mimicry: A Mathematical Ansatz.** While drawing
+inspiration from physics is valuable, we argue that deep learning
+architecture design need not be constrained by specific physical laws.
+Instead, we seek freedom in the abstract landscape of mathematics. We
+propose a governing equation driven not by a specific physical force,
+but by **algebraic completeness**. It represents a mathematically
+principled *Ansatz*: that the evolution of latent representations should
+be driven by the full spectrum of geometric relationships --- both
+scalar alignment (similarity) and bivector structure (orthogonality) ---
+available in the vector space. To this end, we adopt **Geometric Algebra
+(Clifford Algebra)** [@hestenes1966space; @dorst2007geometric] as the
+foundational language of our architecture.
+
+**Emergent Globality from Local Completeness.** A prevailing dogma in
+modern vision is the necessity of explicit global context (e.g., Global
+Self-Attention) to capture long-range dependencies. We challenge this
+view. We posit that **global understanding is an emergent property of
+rigorous local processing**. By utilizing Geometric Algebra to maximize
+the information extraction from **local context** --- creating a dense
+"entanglement" between a feature and its neighborhood --- we implicitly
+encode global structure without the quadratic cost of global retrieval.
+
+Building on this philosophy, we introduce **CliffordNet**. Unlike
+standard Transformers that require heavy Feed-Forward Networks (FFNs) to
+perform channel mixing and non-linear transformation, **CliffordNet**
+relies on a **Dual-Stream Geometric Block** powered by the Clifford
+Geometric Product. One stream captures high-frequency details, while the
+other aggregates local context; their interaction is modeled via the
+**geometric product** to drive feature updates. This interaction
+mechanism is so expressive that it allows us to drastically reduce, or
+even **completely remove**, the FFN component.
+
+Crucially, to make this geometric paradigm feasible for high-resolution
+and high-dimensional backbones, we introduce a **Sparse Rolling
+Interaction** strategy. Rather than computing the full $D \times D$
+outer product matrix (which scales quadratically with channel
+dimension), we sample the tangent space via cyclic shifts. This ensures
+the overall complexity remains linear $\mathcal{O}(N)$ in sequence
+length and $\mathcal{O}(D)$ in channel dimension.
+
+Our contributions are four-fold:
+
+-   **Mathematical Unification via Clifford Algebra:** We reframe visual
+    feature interaction through the lens of *Algebraic Completeness*. By
+    proposing the **Clifford Interaction Ansatz** based on the full
+    Geometric Product ($uv = u \cdot v + u \wedge v$), we restore the
+    missing spatial structure (bivector) alongside standard scalar
+    similarity, unifying feature gating and geometric flow into a
+    single, theoretically rigorous operation.
+
+-   **Geometric Evolution via Local Context:** We formulate deep
+    representation learning asa continuous **dynamic evolution governed
+    by a differential equation**. Driven by local geometric context
+    (approximated via Laplacian operators), this ansatz bridges physical
+    diffusion processes with neural representation learning, allowing
+    the network to adaptively model feature coherence and structural
+    variation.
+
+-   **Native 2D Topological Fidelity:** We challenge the prevailing
+    trend of *image serialization* (flattening in ViTs, scanning in
+    SSMs). **CliffordNet** operates natively on isotropic 2D feature
+    grids, utilizing sparse rolling interactions that inherently respect
+    spatial adjacency. This design preserves the intrinsic topology of
+    visual data without requiring complex positional encodings or
+    artificial scanning heuristics.
+
+-   **Paradigm Shift in Efficiency:** We challenge the prevailing
+    meta-architecture by demonstrating that heavy Feed-Forward Networks
+    (FFNs) are redundant when geometric interactions are sufficiently
+    expressive. Our *No-FFN* **CliffordNet** achieves high-level
+    accuracy with only **2.6M** parameters, significantly outperforming
+    MobileNetV2, ShuffleNetV2 and ViT-Tiny while establishing a new
+    Pareto frontier for linear-complexity backbones.
+
+# Related Work
+
+**Geometric & Physics-Inspired Dynamics.** Recent research has
+increasingly integrated geometric priors and physical analogies into
+deep learning architectures. A pivotal example is **RiemannFormer**
+[@ji2025riemannformerframeworkattentioncurved], which explicitly models
+the latent space as a Riemannian manifold, employing parallel transport
+to rectify attention mechanisms. Building upon this geometric
+foundation, Di Sipio et al.
+[@disipio2025curvedspacetimetransformerarchitectures] extended the
+analogy to General Relativity, interpreting attention weights as a
+metric that induces curvature in a spacetime where layers represent
+discrete time steps.
+
+While these approaches offer robust theoretical frameworks, they often
+rely on explicit and computationally intensive manifold operations.
+**CliffordNet** shares the dynamic view of treating network depth as
+temporal evolution but proposes a fundamental paradigm shift in the
+governing equation. Instead of simulating gravitational curvature or
+explicitly constructing manifold operators to *support* attention, we
+internalize geometry directly into the feature interaction via a
+**Geometric Algebra ansatz**. By driving state updates through local
+geometric conflict (wedge product) and alignment (dot product), we move
+from "Geometry for Attention" to "Geometry as Computation," **achieving
+linear complexity without sacrificing theoretical depth**.
+
+**Clifford Neural Networks.** The integration of Clifford Algebra into
+deep learning has gained traction, particularly for tasks requiring
+geometric symmetry. Existing works
+[@brandstetter2023geometric; @brandstetter2023clifford] largely focus on
+3D physics simulations and PDE solving, aiming for E(3)-equivariance.
+However, these architectures typically treat network weights themselves
+as multivectors, resulting in a combinatorial explosion of parameters
+(e.g., 16 components for 4D spacetime algebra) and heavy matrix-vector
+multiplication overhead. In contrast, **CliffordNet** repurposes
+Geometric Algebra for *general-purpose 2D vision*. We do not use
+Clifford-valued weights; instead, we employ the Geometric Product purely
+as a lightweight $\mathcal{O}(N)$ **token interaction mechanism** over
+real-valued feature maps. This design choice allows us to harness the
+representational density of bivectors without the computational penalty
+of full algebraic implementations, making it feasible for
+high-resolution image recognition.
+
+**Efficient Backbones & Linear Models.** The pursuit of efficiency has
+bifurcated into two paths. On one hand, CNN-based architectures like
+**MobileNetV2** [@sandler2018mobilenetv2] and **ShuffleNetV2**
+[@ma2018shufflenet] optimize local operations via depthwise separability
+and channel shuffling. While efficient, they lack global context
+modeling. On the other hand, **ViT-Tiny** [@touvron2021training]
+introduces global attention but suffers from quadratic complexity
+$\mathcal{O}(N^2)$, limiting scalability. More recently,
+linear-complexity models like **Mamba (SSM)** [@gu2023mamba] and its
+vision counterparts [@zhu2024vision; @liu2024vmamba], and **RWKV**
+[@peng2023rwkv] have emerged, replacing attention with recurrent
+state-space models. **CliffordNet** distinguishes itself from these
+paradigms. Unlike CNNs, it captures long-range dependencies via rolling
+interactions; unlike ViTs, it maintains strict linear complexity; and
+unlike SSMs which rely on recurrent state compression, our model relies
+on **algebraic density**. Notably, we achieve superior parameter
+efficiency by rendering the heavy FFN block redundant --- a feat not yet
+demonstrated in CNN or SSM architectures.
+
+**Native 2D Topology vs. Serialization.** A fundamental challenge in
+modern vision is adapting sequence models to 2D images. **ViTs** flatten
+spatial dimensions, relying on global attention to recover lost
+topological neighborhoods. **VMamba** [@liu2024vmamba] and other
+SSM-based visual backbones address this by introducing complex scanning
+trajectories (e.g., cross-scanning) to linearize the image while
+attempting to preserve 2D causality. While efficient, these scanning
+heuristics break the continuous manifold structure of the image into
+discrete 1D paths.
+
+In contrast, **CliffordNet** operates **natively** on the 2D feature
+grid. Our geometric context $\mathcal{C}(H)$ is instantiated via
+depth-wise convolution, which inherently respects the spatial locality
+and isotropy of the image manifold without requiring artificial
+linearization. We posit that maintaining this **topological fidelity**
+is a key factor in our model's superior performance-efficiency ratio
+compared to serialization-based approaches.
